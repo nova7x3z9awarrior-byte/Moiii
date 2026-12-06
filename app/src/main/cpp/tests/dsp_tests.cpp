@@ -84,6 +84,11 @@ int main() {
         }
         assert(totalOut > 0);
         const double rms = std::sqrt(energy / (totalOut * 2));
+        if (!(rms > 0.15 && maxAbs <= 0.90f)) {
+            std::cerr << "Tempo DSP validation failed: tempo=" << t
+                      << ", rms=" << rms << ", maxAbs=" << maxAbs
+                      << ", totalOut=" << totalOut << std::endl;
+        }
         assert(rms > 0.15 && maxAbs <= 0.90f);
     }
 
