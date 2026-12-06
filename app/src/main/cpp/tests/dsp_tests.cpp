@@ -63,7 +63,8 @@ int main() {
         std::vector<float> out(2048);
         int inCursor = 0;
         int totalOut = 0;
-        double energy = 0.0;
+        std::vector<float> rendered;
+        rendered.reserve(32768 * 2);
         float maxAbs = 0.0f;
 
         for (int b = 0; b < 32; ++b) {
@@ -77,16 +78,25 @@ int main() {
             totalOut += produced;
             for (int i = 0; i < produced * 2; ++i) {
                 assert(std::isfinite(out[i]));
-                const float a = std::abs(out[i]);
-                if (a > maxAbs) maxAbs = a;
-                energy += out[i] * out[i];
+                rendered.push_back(out[i]);
             }
         }
         assert(totalOut > 0);
-        const double rms = std::sqrt(energy / (totalOut * 2));
+        // Exclude Signalsmith's documented startup latency from the steady-state level check.
+        const int latencyFrames = std::clamp(proc.getLatencyFrames(), 0, totalOut / 2 - 1);
+        double energy = 0.0;
+        const int measuredFrames = totalOut - latencyFrames;
+        for (int frame = latencyFrames; frame < totalOut; ++frame) {
+            const float left = rendered[frame * 2];
+            const float right = rendered[frame * 2 + 1];
+            maxAbs = std::max(maxAbs, std::max(std::abs(left), std::abs(right)));
+            energy += static_cast<double>(left) * left + static_cast<double>(right) * right;
+        }
+        const double rms = std::sqrt(energy / (measuredFrames * 2));
         if (!(rms > 0.15 && maxAbs <= 0.90f)) {
             std::cerr << "Tempo DSP validation failed: tempo=" << t
                       << ", rms=" << rms << ", maxAbs=" << maxAbs
+                      << ", latencyFrames=" << latencyFrames
                       << ", totalOut=" << totalOut << std::endl;
         }
         assert(rms > 0.15 && maxAbs <= 0.90f);
